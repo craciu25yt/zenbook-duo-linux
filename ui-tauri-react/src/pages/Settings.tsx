@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useUsbMediaRemap } from "@/hooks/use-usb-media-remap";
-import { canonicalDisplayScale, displayScaleOptions, formatDisplayScale } from "@/shared/display-scales";
+import { ScaleInput } from "@/components/ScaleInput";
 import {
   Select,
   SelectContent,
@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { IconDeviceFloppy, IconKeyboard, IconPlayerPause, IconPlayerPlay, IconRotate } from "@tabler/icons-react";
+import { IconBattery, IconDeviceFloppy, IconKeyboard, IconPlayerPause, IconPlayerPlay, IconRotate } from "@tabler/icons-react";
 
 const CUSTOM_THEME_FIELDS: Array<{ key: keyof CustomTheme; label: string }> = [
   { key: "background", label: "Background" },
@@ -213,22 +213,12 @@ export default function Settings() {
           </>
           )}
 
-          <SettingRow label="Default Display Scale" description="Scale factor for newly connected displays">
-            <Select
-              value={String(canonicalDisplayScale(localSettings.defaultScale))}
-              onValueChange={(v) => updateLocal("defaultScale", parseFloat(v))}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {displayScaleOptions(localSettings.defaultScale).map((scale) => (
-                  <SelectItem key={scale} value={String(scale)}>
-                    {formatDisplayScale(scale)} ({Math.round(scale * 100)}%)
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <SettingRow label="Default Display Scale" description="Scale factor for newly connected displays (0.5–4.0, any value)">
+            <ScaleInput
+              value={localSettings.defaultScale}
+              label="Default display scale"
+              onChange={(scale) => updateLocal("defaultScale", scale)}
+            />
           </SettingRow>
 
           <div className="h-px bg-border/50" />
@@ -313,6 +303,47 @@ export default function Settings() {
             />
           </SettingRow>
         </div>
+      </div>
+
+      <div className="mt-5 glass-card rounded-xl p-5">
+        <div className="mb-5 flex items-center gap-2.5">
+          <div className="flex size-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:bg-amber-400/10 dark:text-amber-300">
+            <IconBattery className="size-3.5" stroke={1.75} />
+          </div>
+          <h3 className="text-[13px] font-semibold text-foreground">
+            Power
+          </h3>
+        </div>
+
+        <SettingRow
+          label="Long-session battery limit"
+          description="Used by the Long session battery mode (Shift+Super+B on KDE); minimum 70%"
+        >
+          <Select
+            value={String(localSettings.batteryChargeLow)}
+            onValueChange={(v) => updateLocal("batteryChargeLow", parseInt(v, 10))}
+          >
+            <SelectTrigger className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Array.from(new Set([70, 75, 80, 85, 90, 95, localSettings.batteryChargeLow]))
+                .sort((a, b) => a - b)
+                .map((value) => (
+                  <SelectItem key={value} value={String(value)}>
+                    {value}%
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+
+        <p className="mt-4 rounded-lg bg-muted/50 px-3 py-2 text-[12px] text-muted-foreground">
+          On KDE, Shift+Super+B opens the battery OSD: Normal (100%), AC only (hold at the current
+          level), and Long session (the limit above). Shift+Super+P cycles Eco → Equilibrated →
+          Supremacy → RAW; RAW needs AC and at least 40% battery and falls back to Supremacy when
+          AC is unplugged or the battery drops below 30%.
+        </p>
       </div>
 
       <div className="mt-5 glass-card rounded-xl p-5">

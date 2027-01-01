@@ -24,7 +24,7 @@ You need `systemd`, the Rust toolchain (`cargo`, the runtime is built on your ma
 curl -fsSL https://raw.githubusercontent.com/zakstam/zenbook-duo-linux/main/install.sh | bash
 ```
 
-It asks for a default keyboard backlight level (0-3), a screen scale (1, 1.25, 1.33, 1.5, 1.67 or 2; default 1.67) and whether to turn on the USB media keys, then builds and installs everything, including the **Zenbook Duo Control** app. After the first install, log out and back in once. To update, run the same command again; pressing Enter at its questions keeps your current settings.
+It asks for a default keyboard backlight level (0-3), a screen scale (any value from 0.5 to 4, e.g. 1, 1.25, 1.33, 1.5, 1.67, 1.75 or 2; default 1.75) and whether to turn on the USB media keys, then builds and installs everything, including the **Zenbook Duo Control** app. After the first install, log out and back in once. To update, run the same command again; pressing Enter at its questions keeps your current settings.
 
 Options (add after `bash -s --`, e.g. `... | bash -s -- --skip-ui`):
 
@@ -52,6 +52,7 @@ If it can't tell which desktop you're on, clone the repo and run the setup scrip
 - On the UX8406MA keyboard, the mic-mute key's light follows the microphone, however it is muted, and holding the mic key while pressing the volume keys changes the microphone volume.
 - Shows the detached keyboard's battery on the Control app's Status page and warns at 20% and 10%. On GNOME, **Settings → Backlight Sleep** turns the keyboard backlight off after a while without input.
 - Lets you turn touch off per screen (e.g. pen-only on the bottom screen), remembered across reboots.
+- On KDE, **Shift+Super+P** cycles the custom power modes **Eco**, **Equilibrated**, **Supremacy**, and **RAW** and shows a clickable OSD (live highlight updates, closes 1.5 s after the last press). RAW needs AC and at least 40% battery; it is greyed out/skipped otherwise, keeps the saved charge-limit setting and never writes a threshold below the current battery percentage (the saved Long-session limit resumes after RAW exits), and falls back to Supremacy if AC is unplugged or the battery drops below 30%. **Shift+Super+B** opens the battery OSD with three modes — **Normal** (charge to 100%), **AC only** (hold the charge threshold at the current battery level, so it neither charges nor discharges), and **Long session** (limited to the configured low value, default 75%, range 70–95% under **Settings → Power**).
 - The **Zenbook Duo Control** app (app menu, or `zenbook-duo-control`) shows status and lets you change layout, scale, profiles, settings, and see logs.
 
 ## Zenbook Duo 2026 (UX8407AA) setup
