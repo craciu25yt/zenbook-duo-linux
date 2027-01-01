@@ -42,7 +42,7 @@ Thumbs.db
 *.sln
 *.sw?
 
-# Coderly local analysis cache
+# Local tooling caches
 .coderly/
 .codegraph/
 .projectmem/

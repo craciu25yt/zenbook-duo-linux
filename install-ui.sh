@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_URL_DEFAULT="https://github.com/zakstam/zenbook-duo-linux.git"
+REPO_URL_DEFAULT="https://github.com/craciu25yt/zenbook-duo-linux.git"
 BRANCH_DEFAULT=""
 
 SCRIPT_PATH="${BASH_SOURCE[0]:-${0}}"
@@ -26,7 +26,7 @@ Usage:
 Examples:
   ./install-ui.sh
   ./install-ui.sh --dir "$HOME/src/zenbook-duo-linux"
-  ./install-ui.sh --repo https://github.com/zakstam/zenbook-duo-linux.git --branch main
+  ./install-ui.sh --repo https://github.com/craciu25yt/zenbook-duo-linux.git --branch main
 
 Notes:
   - The Control Panel can be launched from your app menu after install.

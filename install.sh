@@ -7,8 +7,8 @@ if [ -n "${SCRIPT_PATH}" ] && [ "${SCRIPT_PATH}" != "bash" ] && [ "${SCRIPT_PATH
 else
   SCRIPT_DIR="$(pwd)"
 fi
-REPO_URL="https://github.com/zakstam/zenbook-duo-linux.git"
-ARCHIVE_URL="https://github.com/zakstam/zenbook-duo-linux/archive/refs/heads/main.tar.gz"
+REPO_URL="https://github.com/craciu25yt/zenbook-duo-linux.git"
+ARCHIVE_URL="https://github.com/craciu25yt/zenbook-duo-linux/archive/refs/heads/main.tar.gz"
 
 usage() {
   cat <<'EOF'

@@ -1,0 +1,161 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui-tauri-react/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ui-tauri-react/src-tauri -> target
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            libssl-dev \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            librsvg2-dev \
+            libayatana-appindicator3-dev \
+            libxdo-dev
+
+      - name: Install frontend dependencies
+        working-directory: ui-tauri-react
+        run: npm ci
+
+      - name: Run checks
+        run: ./check.sh all
+
+  build:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui-tauri-react/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ui-tauri-react/src-tauri -> target
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            libssl-dev \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            librsvg2-dev \
+            libayatana-appindicator3-dev \
+            libxdo-dev \
+            rpm
+
+      - name: Install frontend dependencies
+        working-directory: ui-tauri-react
+        run: npm ci
+
+      - name: Build Linux packages
+        working-directory: ui-tauri-react
+        run: npm run build -- --bundles deb rpm
+
+      - name: Build runtime binaries
+        run: |
+          cargo build --release \
+            --manifest-path ui-tauri-react/src-tauri/Cargo.toml \
+            --bin zenbook-duo-daemon \
+            --bin zenbook-duo-session-agent \
+            --bin zenbook-duo-lifecycle \
+            --bin zenbook-duo-usb-remap-helper
+
+      - name: Assemble release artifacts
+        run: |
+          version="$(node -p "JSON.parse(require('fs').readFileSync('ui-tauri-react/package.json', 'utf8')).version")"
+          mkdir -p dist/release
+          deb="$(find ui-tauri-react/src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
+          rpm="$(find ui-tauri-react/src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -print -quit)"
+          test -n "$deb"
+          test -n "$rpm"
+          cp "$deb" "dist/release/zenbook-duo-control_${version}_amd64.deb"
+          cp "$rpm" "dist/release/zenbook-duo-control-${version}-1.x86_64.rpm"
+
+          stage="dist/zenbook-duo-linux-${version}"
+          mkdir -p \
+            "$stage/libexec/zenbook-duo" \
+            "$stage/bin" \
+            "$stage/share/applications" \
+            "$stage/share/icons/hicolor/128x128/apps"
+          for binary in \
+            zenbook-duo-daemon \
+            zenbook-duo-session-agent \
+            zenbook-duo-lifecycle \
+            zenbook-duo-usb-remap-helper; do
+            install -Dm755 "ui-tauri-react/src-tauri/target/release/${binary}" \
+              "$stage/libexec/zenbook-duo/${binary}"
+          done
+          install -Dm755 zenbook-duo-login-layout.sh \
+            "$stage/libexec/zenbook-duo/zenbook-duo-login-layout"
+          install -Dm644 ui-tauri-react/src-tauri/resources/zenbook-duo-osd.qml \
+            "$stage/libexec/zenbook-duo/zenbook-duo-osd.qml"
+          install -Dm644 ui-tauri-react/src-tauri/resources/zenbook-duo-move-window.js \
+            "$stage/libexec/zenbook-duo/zenbook-duo-move-window.js"
+          install -Dm755 ui-tauri-react/src-tauri/target/release/zenbook-duo-control \
+            "$stage/bin/zenbook-duo-control"
+          install -Dm644 ui-tauri-react/src-tauri/linux/zenbook-duo-control.desktop \
+            "$stage/share/applications/zenbook-duo-control.desktop"
+          install -Dm644 ui-tauri-react/src-tauri/icons/128x128.png \
+            "$stage/share/icons/hicolor/128x128/apps/zenbook-duo-control.png"
+          tar -C dist -czf "dist/release/zenbook-duo-linux-${version}-x86_64.tar.gz" \
+            "zenbook-duo-linux-${version}"
+          rm -rf "$stage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zenbook-duo-linux-build
+          path: dist/release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/release/* --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/release/* \
+              --generate-notes --title "${GITHUB_REF_NAME}"
+          fi
