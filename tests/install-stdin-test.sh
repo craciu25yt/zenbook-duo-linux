@@ -28,7 +28,7 @@ if ! grep -qF 'zenbook-duo-linux-x86_64.tar.gz' "${ROOT_DIR}/.github/workflows/b
   exit 1
 fi
 
-empty_array_output="$(bash --noprofile --norc -c 'set -euo pipefail; BASH_SOURCE=(); source <(head -n 9 "'"${ROOT_DIR}"'/install.sh"); printf "%s\n" "${SCRIPT_DIR}"' 2>&1)" || {
+empty_array_output="$({ head -n 9 "${ROOT_DIR}/install.sh"; printf 'printf "%%s\\n" "$SCRIPT_DIR"\n'; } | bash --noprofile --norc 2>&1)" || {
   echo "FAIL: init should survive an empty BASH_SOURCE array" >&2
   exit 1
 }
