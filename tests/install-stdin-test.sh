@@ -28,6 +28,15 @@ if ! grep -qF 'zenbook-duo-linux-x86_64.tar.gz' "${ROOT_DIR}/.github/workflows/b
   exit 1
 fi
 
+if ! grep -q -- '--uninstall)' "${ROOT_DIR}/install.sh" \
+  || ! grep -qF 'zenbook-duo-uninstall' "${ROOT_DIR}/install.sh" \
+  || ! grep -qF 'zenbook-duo-uninstall' "${ROOT_DIR}/install-rust-runtime.sh" \
+  || ! grep -qF 'zenbook-duo-uninstall' "${ROOT_DIR}/uninstall.sh" \
+  || ! grep -qF 'zenbook-duo-uninstall' "${ROOT_DIR}/.github/workflows/build.yml"; then
+  echo "FAIL: installer should support uninstall and install a local uninstaller copy" >&2
+  exit 1
+fi
+
 empty_array_output="$({ head -n 9 "${ROOT_DIR}/install.sh"; printf 'printf "%%s\\n" "$SCRIPT_DIR"\n'; } | bash --noprofile --norc 2>&1)" || {
   echo "FAIL: init should survive an empty BASH_SOURCE array" >&2
   exit 1
@@ -40,6 +49,41 @@ fi
 
 temp_root="$(mktemp -d)"
 trap 'rm -rf "${temp_root}"' EXIT
+
+fake_uninstall_test="${temp_root}/fake-uninstall"
+mkdir -p "${fake_uninstall_test}"
+cp "${ROOT_DIR}/install.sh" "${fake_uninstall_test}/install.sh"
+touch "${fake_uninstall_test}/setup-common.sh"
+cat > "${fake_uninstall_test}/uninstall.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'fake-uninstall-%s\n' "$*"
+EOF
+uninstall_dispatch="$(bash "${fake_uninstall_test}/install.sh" --uninstall --keep-config 2>&1)" || {
+  echo "FAIL: install.sh --uninstall should dispatch without a clone" >&2
+  exit 1
+}
+if [[ "${uninstall_dispatch}" != "fake-uninstall---keep-config" ]]; then
+  echo "FAIL: install.sh --uninstall should pass through uninstall flags" >&2
+  printf '%s\n' "${uninstall_dispatch}" >&2
+  exit 1
+fi
+uninstall_help="$(bash "${fake_uninstall_test}/install.sh" --uninstall --help 2>&1)" || {
+  echo "FAIL: install.sh --uninstall --help should print usage" >&2
+  exit 1
+}
+if [[ "${uninstall_help}" != *"install.sh - unified installer for Zenbook Duo Linux"* ]]; then
+  echo "FAIL: install.sh --uninstall --help should not run the uninstaller" >&2
+  exit 1
+fi
+if bash "${fake_uninstall_test}/install.sh" --uninstall --bogus >/dev/null 2>&1; then
+  echo "FAIL: install.sh --uninstall should reject unknown arguments" >&2
+  exit 1
+fi
+if bash "${fake_uninstall_test}/install.sh" --keep-config >/dev/null 2>&1; then
+  echo "FAIL: uninstall-only flags should be rejected when installing" >&2
+  exit 1
+fi
+
 fake_bin="${temp_root}/bin"
 mkdir -p "${fake_bin}"
 

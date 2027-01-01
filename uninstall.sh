@@ -156,6 +156,7 @@ fi
 # ============================================================================
 
 sudo rm -f /usr/local/bin/duo
+sudo rm -f /usr/local/bin/zenbook-duo-uninstall
 sudo rm -rf /usr/local/libexec/zenbook-duo
 sudo rm -rf /var/lib/zenbook-duo
 rm -rf /tmp/duo

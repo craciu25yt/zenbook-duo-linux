@@ -10,6 +10,7 @@ else
 REPO_URL="https://github.com/craciu25yt/zenbook-duo-linux.git"
 ARCHIVE_URL="https://github.com/craciu25yt/zenbook-duo-linux/archive/refs/heads/main.tar.gz"
 PREBUILT_BUNDLE_URL="https://github.com/craciu25yt/zenbook-duo-linux/releases/latest/download/zenbook-duo-linux-x86_64.tar.gz"
+UNINSTALL_URL="https://raw.githubusercontent.com/craciu25yt/zenbook-duo-linux/main/uninstall.sh"
 
 usage() {
   cat <<'EOF'
@@ -24,11 +25,15 @@ Examples:
   ./install.sh --source
   ./install.sh --skip-ui
   ./install.sh --no-usb-media-remap
+  ./install.sh --uninstall
+  ./install.sh --uninstall --keep-config
   ./install.sh -- --no-usb-media-remap
   sudo -E ./install.sh
 
 By default the installer asks whether to install prebuilt release binaries (no build
 tools needed) or build from source. --prebuilt and --source skip that prompt.
+--uninstall runs the uninstaller without needing a cloned repo; --keep-ui and
+--keep-config are passed through to it.
 
 This script auto-detects GNOME, KDE Plasma, Hyprland, or Niri, runs the matching setup
 script, then installs the Zenbook Duo Control UI unless --skip-ui is passed.
@@ -189,6 +194,25 @@ download_prebuilt_bundle() {
   [ -x "${dest}/zenbook-duo-linux/libexec/zenbook-duo/zenbook-duo-daemon" ] || fail "Prebuilt bundle is missing the runtime daemon"
 }
 
+run_uninstall() {
+  if [ -f "${SCRIPT_DIR}/uninstall.sh" ] && [ -f "${SCRIPT_DIR}/setup-common.sh" ]; then
+    bash "${SCRIPT_DIR}/uninstall.sh" "${UNINSTALL_ARGS[@]+"${UNINSTALL_ARGS[@]}"}"
+    return $?
+  fi
+  if [ -x /usr/local/bin/zenbook-duo-uninstall ]; then
+    /usr/local/bin/zenbook-duo-uninstall "${UNINSTALL_ARGS[@]+"${UNINSTALL_ARGS[@]}"}"
+    return $?
+  fi
+  echo "Downloading uninstaller..."
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "${UNINSTALL_URL}" | bash -s -- "${UNINSTALL_ARGS[@]+"${UNINSTALL_ARGS[@]}"}"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO- "${UNINSTALL_URL}" | bash -s -- "${UNINSTALL_ARGS[@]+"${UNINSTALL_ARGS[@]}"}"
+  else
+    fail "Uninstall needs curl or wget (or the installed zenbook-duo-uninstall script)."
+  fi
+}
+
 # --- main ---
 
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
@@ -198,19 +222,37 @@ fi
 
 INSTALL_UI=true
 INSTALL_MODE="${ZENBOOK_DUO_INSTALL_MODE:-}"
+UNINSTALL=false
+SAW_INSTALL_ONLY=false
+UNINSTALL_ARGS=()
 SETUP_ARGS=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --uninstall)
+      UNINSTALL=true
+      shift
+      ;;
+    --keep-ui|--keep-config)
+      UNINSTALL_ARGS+=("$1")
+      shift
+      ;;
     --skip-ui)
       INSTALL_UI=false
+      SAW_INSTALL_ONLY=true
       shift
       ;;
     --prebuilt)
       INSTALL_MODE=prebuilt
+      SAW_INSTALL_ONLY=true
       shift
       ;;
     --source|--build-from-source)
       INSTALL_MODE=source
+      SAW_INSTALL_ONLY=true
       shift
       ;;
     --)
@@ -224,6 +266,20 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
 done
+
+if [ "${UNINSTALL}" = true ]; then
+  if [ "${#SETUP_ARGS[@]}" -gt 0 ]; then
+    fail "Unsupported argument for --uninstall: ${SETUP_ARGS[0]} (only --keep-ui and --keep-config are supported)"
+  fi
+  if [ "${SAW_INSTALL_ONLY}" = true ]; then
+    fail "--uninstall cannot be combined with install-only options"
+  fi
+  run_uninstall
+  exit 0
+fi
+if [ "${#UNINSTALL_ARGS[@]}" -gt 0 ]; then
+  fail "--keep-ui and --keep-config are only valid with --uninstall"
+fi
 
 prompt_install_mode
 desktop="$(pick_desktop)"

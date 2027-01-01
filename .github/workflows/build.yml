@@ -131,6 +131,8 @@ jobs:
             "$stage/libexec/zenbook-duo/zenbook-duo-osd.qml"
           install -Dm644 ui-tauri-react/src-tauri/resources/zenbook-duo-move-window.js \
             "$stage/libexec/zenbook-duo/zenbook-duo-move-window.js"
+          install -Dm755 uninstall.sh \
+            "$stage/libexec/zenbook-duo/zenbook-duo-uninstall"
           install -Dm755 ui-tauri-react/src-tauri/target/release/zenbook-duo-control \
             "$stage/bin/zenbook-duo-control"
           install -Dm644 ui-tauri-react/src-tauri/linux/zenbook-duo-control.desktop \

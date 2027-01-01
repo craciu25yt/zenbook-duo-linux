@@ -191,6 +191,11 @@ if [ -n "${PREBUILT_DIR}" ]; then
   RUNTIME_SRC_DIR="${PREBUILT_DIR}/libexec/zenbook-duo"
   OSD_SRC="${RUNTIME_SRC_DIR}/zenbook-duo-osd.qml"
   LOGIN_LAYOUT_SRC="${RUNTIME_SRC_DIR}/zenbook-duo-login-layout"
+  if [ -f "${RUNTIME_SRC_DIR}/zenbook-duo-uninstall" ]; then
+    UNINSTALL_SRC="${RUNTIME_SRC_DIR}/zenbook-duo-uninstall"
+  else
+    UNINSTALL_SRC="${ROOT_DIR}/uninstall.sh"
+  fi
   for binary in \
     zenbook-duo-daemon \
     zenbook-duo-session-agent \
@@ -200,6 +205,7 @@ if [ -n "${PREBUILT_DIR}" ]; then
   done
   [ -f "${OSD_SRC}" ] || die "Prebuilt runtime is missing zenbook-duo-osd.qml"
   [ -f "${LOGIN_LAYOUT_SRC}" ] || die "Prebuilt runtime is missing zenbook-duo-login-layout"
+  [ -f "${UNINSTALL_SRC}" ] || die "Prebuilt runtime is missing zenbook-duo-uninstall and no repo copy of uninstall.sh is available"
   echo "Installing prebuilt Rust runtime binaries from ${RUNTIME_SRC_DIR}..."
 else
   need_cmd cargo
@@ -219,6 +225,7 @@ else
   RUNTIME_SRC_DIR="${TAURI_DIR}/target/release"
   OSD_SRC="${TAURI_DIR}/resources/zenbook-duo-osd.qml"
   LOGIN_LAYOUT_SRC="${ROOT_DIR}/zenbook-duo-login-layout.sh"
+  UNINSTALL_SRC="${ROOT_DIR}/uninstall.sh"
   echo "Installing Rust runtime binaries..."
 fi
 
@@ -232,6 +239,7 @@ for binary in \
 done
 sudo install -m 0644 "${OSD_SRC}" "${RUNTIME_INSTALL_DIR}/zenbook-duo-osd.qml"
 sudo install -m 0755 "${LOGIN_LAYOUT_SRC}" "${RUNTIME_INSTALL_DIR}/zenbook-duo-login-layout"
+sudo install -m 0755 "${UNINSTALL_SRC}" /usr/local/bin/zenbook-duo-uninstall
 
 echo "Installed Rust runtime versions:"
 for binary in \
