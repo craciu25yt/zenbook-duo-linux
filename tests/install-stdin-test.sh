@@ -13,6 +13,21 @@ if [[ "${output}" != *"install.sh - unified installer for Zenbook Duo Linux"* ]]
   exit 1
 fi
 
+if ! grep -q -- '--prebuilt)' "${ROOT_DIR}/install.sh" \
+  || ! grep -q -- '--source|--build-from-source)' "${ROOT_DIR}/install.sh" \
+  || ! grep -qF 'releases/latest/download/zenbook-duo-linux-x86_64.tar.gz' "${ROOT_DIR}/install.sh"; then
+  echo "FAIL: install.sh should support --prebuilt/--source and the stable release bundle URL" >&2
+  exit 1
+fi
+
+if ! grep -qF 'zenbook-duo-linux-x86_64.tar.gz' "${ROOT_DIR}/.github/workflows/build.yml" \
+  || ! grep -qF 'stage="dist/zenbook-duo-linux"' "${ROOT_DIR}/.github/workflows/build.yml" \
+  || ! grep -qF 'ZENBOOK_DUO_PREBUILT_DIR' "${ROOT_DIR}/install-rust-runtime.sh" \
+  || ! grep -qF 'ZENBOOK_DUO_PREBUILT_DIR' "${ROOT_DIR}/install-ui.sh"; then
+  echo "FAIL: release workflow bundle and prebuilt installer paths should stay aligned" >&2
+  exit 1
+fi
+
 empty_array_output="$(bash --noprofile --norc -c 'set -euo pipefail; BASH_SOURCE=(); source <(head -n 9 "'"${ROOT_DIR}"'/install.sh"); printf "%s\n" "${SCRIPT_DIR}"' 2>&1)" || {
   echo "FAIL: init should survive an empty BASH_SOURCE array" >&2
   exit 1
@@ -44,7 +59,7 @@ chmod +x "${fake_bin}/git"
 checkout_output="$(bash --noprofile --norc -c '
   set -euo pipefail
   export PATH="'"${fake_bin}"':/usr/bin:/bin"
-  source <(sed -n "1,139p" "'"${ROOT_DIR}"'/install.sh")
+  source <(sed -n "1,/^# --- main ---/p" "'"${ROOT_DIR}"'/install.sh")
   SCRIPT_DIR="'"${temp_root}"'/missing-checkout"
   ensure_repo_checkout
 ' 2>/dev/null)" || {
@@ -64,7 +79,7 @@ fi
 
 desktop_output="$(bash --noprofile --norc -c '
   set -euo pipefail
-  source <(sed -n "1,139p" "'"${ROOT_DIR}"'/install.sh")
+  source <(sed -n "1,/^# --- main ---/p" "'"${ROOT_DIR}"'/install.sh")
   XDG_CURRENT_DESKTOP=GNOME DESKTOP_SESSION= XDG_SESSION_DESKTOP= pick_desktop
   XDG_CURRENT_DESKTOP="KDE Plasma" DESKTOP_SESSION= XDG_SESSION_DESKTOP= pick_desktop
   XDG_CURRENT_DESKTOP= DESKTOP_SESSION= XDG_SESSION_DESKTOP=niri pick_desktop
@@ -77,6 +92,15 @@ desktop_output="$(bash --noprofile --norc -c '
 
 if [[ "${desktop_output}" != $'gnome\nkde\nniri\nhyprland\nhyprland' ]]; then
   echo "FAIL: pick_desktop should map GNOME, KDE, Niri, and Hyprland consistently, trusting XDG_CURRENT_DESKTOP over leftovers from an earlier login" >&2
+  exit 1
+fi
+
+if bash --noprofile --norc -c '
+  set -euo pipefail
+  source <(sed -n "1,/^# --- main ---/p" "'"${ROOT_DIR}"'/install.sh")
+  XDG_CURRENT_DESKTOP= DESKTOP_SESSION= XDG_SESSION_DESKTOP= pick_desktop
+' >/dev/null 2>&1; then
+  echo "FAIL: pick_desktop should fail when no desktop is detected" >&2
   exit 1
 fi
 

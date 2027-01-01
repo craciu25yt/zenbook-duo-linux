@@ -111,7 +111,7 @@ jobs:
           cp "$deb" "dist/release/zenbook-duo-control_${version}_amd64.deb"
           cp "$rpm" "dist/release/zenbook-duo-control-${version}-1.x86_64.rpm"
 
-          stage="dist/zenbook-duo-linux-${version}"
+          stage="dist/zenbook-duo-linux"
           mkdir -p \
             "$stage/libexec/zenbook-duo" \
             "$stage/bin" \
@@ -137,8 +137,8 @@ jobs:
             "$stage/share/applications/zenbook-duo-control.desktop"
           install -Dm644 ui-tauri-react/src-tauri/icons/128x128.png \
             "$stage/share/icons/hicolor/128x128/apps/zenbook-duo-control.png"
-          tar -C dist -czf "dist/release/zenbook-duo-linux-${version}-x86_64.tar.gz" \
-            "zenbook-duo-linux-${version}"
+          tar -czf "dist/release/zenbook-duo-linux-x86_64.tar.gz" \
+            -C dist "zenbook-duo-linux"
           rm -rf "$stage"
 
       - uses: actions/upload-artifact@v4

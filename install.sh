@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+SCRIPT_PATH=""
+if [ "${#BASH_SOURCE[@]}" -gt 0 ]; then SCRIPT_PATH="${BASH_SOURCE[0]}"; fi
 if [ -n "${SCRIPT_PATH}" ] && [ "${SCRIPT_PATH}" != "bash" ] && [ "${SCRIPT_PATH}" != "-" ] && [ -f "${SCRIPT_PATH}" ]; then
   SCRIPT_DIR="$(cd "$(dirname "${SCRIPT_PATH}")" && pwd)"
 else
-  SCRIPT_DIR="$(pwd)"
-fi
+  SCRIPT_DIR="$(pwd)"; fi
 REPO_URL="https://github.com/craciu25yt/zenbook-duo-linux.git"
 ARCHIVE_URL="https://github.com/craciu25yt/zenbook-duo-linux/archive/refs/heads/main.tar.gz"
+PREBUILT_BUNDLE_URL="https://github.com/craciu25yt/zenbook-duo-linux/releases/latest/download/zenbook-duo-linux-x86_64.tar.gz"
 
 usage() {
   cat <<'EOF'
@@ -19,10 +20,15 @@ Usage:
 
 Examples:
   ./install.sh
+  ./install.sh --prebuilt
+  ./install.sh --source
   ./install.sh --skip-ui
   ./install.sh --no-usb-media-remap
   ./install.sh -- --no-usb-media-remap
   sudo -E ./install.sh
+
+By default the installer asks whether to install prebuilt release binaries (no build
+tools needed) or build from source. --prebuilt and --source skip that prompt.
 
 This script auto-detects GNOME, KDE Plasma, Hyprland, or Niri, runs the matching setup
 script, then installs the Zenbook Duo Control UI unless --skip-ui is passed.
@@ -106,6 +112,7 @@ pick_desktop() {
   local unique=()
   local item
   for item in "${detected[@]:-}"; do
+    [ -n "${item}" ] || continue
     local seen=false
     local existing
     for existing in "${unique[@]:-}"; do
@@ -138,17 +145,72 @@ pick_desktop() {
   return 1
 }
 
+fail() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+prompt_install_mode() {
+  if [ "${INSTALL_MODE:-}" = "prebuilt" ] || [ "${INSTALL_MODE:-}" = "source" ]; then
+    return 0
+  fi
+  local reply=""
+  if [ -r /dev/tty ]; then
+    read -r -p "Install prebuilt binaries (no build tools) or build from source? [P/s] (default: P): " reply </dev/tty || true
+  fi
+  case "${reply:-p}" in
+    [sS]|source|build|b)
+      INSTALL_MODE="source"
+      ;;
+    [pP]|prebuilt|pre-built)
+      INSTALL_MODE="prebuilt"
+      ;;
+    *)
+      echo "Unknown choice '${reply}'; using prebuilt." >&2
+      INSTALL_MODE="prebuilt"
+      ;;
+  esac
+  echo "Install mode: ${INSTALL_MODE}"
+}
+
+download_prebuilt_bundle() {
+  local dest="$1"
+  local archive="${dest}/zenbook-duo-linux.tar.gz"
+  echo "Downloading prebuilt release bundle..."
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 2 -o "${archive}" "${PREBUILT_BUNDLE_URL}" || fail "Could not download prebuilt release from ${PREBUILT_BUNDLE_URL}; use --source to build locally"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -O "${archive}" "${PREBUILT_BUNDLE_URL}" || fail "Could not download prebuilt release from ${PREBUILT_BUNDLE_URL}; use --source to build locally"
+  else
+    fail "Prebuilt install needs curl or wget; use --source to build locally"
+  fi
+  tar -xzf "${archive}" -C "${dest}" || fail "Could not extract prebuilt release bundle"
+  [ -x "${dest}/zenbook-duo-linux/bin/zenbook-duo-control" ] || fail "Prebuilt bundle is missing zenbook-duo-control"
+  [ -x "${dest}/zenbook-duo-linux/libexec/zenbook-duo/zenbook-duo-daemon" ] || fail "Prebuilt bundle is missing the runtime daemon"
+}
+
+# --- main ---
+
 if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   usage
   exit 0
 fi
 
 INSTALL_UI=true
+INSTALL_MODE="${ZENBOOK_DUO_INSTALL_MODE:-}"
 SETUP_ARGS=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --skip-ui)
       INSTALL_UI=false
+      shift
+      ;;
+    --prebuilt)
+      INSTALL_MODE=prebuilt
+      shift
+      ;;
+    --source|--build-from-source)
+      INSTALL_MODE=source
       shift
       ;;
     --)
@@ -163,18 +225,38 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+prompt_install_mode
 desktop="$(pick_desktop)"
 repo_dir="$(ensure_repo_checkout)"
 repo_dir_is_temp=false
 if [ "${repo_dir}" != "${SCRIPT_DIR}" ] && [[ "${repo_dir}" == /tmp/* || "${repo_dir}" == /var/tmp/* || "${repo_dir}" == /private/tmp/* ]]; then
   repo_dir_is_temp=true
 fi
+prebuilt_tmp=""
 cleanup() {
   if [ "${repo_dir_is_temp}" = true ]; then
     rm -rf "${repo_dir}"
   fi
+  if [ -n "${prebuilt_tmp}" ]; then
+    rm -rf "${prebuilt_tmp}"
+  fi
 }
 trap cleanup EXIT
+
+export ZENBOOK_DUO_INSTALL_MODE="${INSTALL_MODE}"
+if [ "${INSTALL_MODE}" = "prebuilt" ]; then
+  if [ -n "${ZENBOOK_DUO_PREBUILT_DIR:-}" ]; then
+    [ -x "${ZENBOOK_DUO_PREBUILT_DIR}/bin/zenbook-duo-control" ] || fail "ZENBOOK_DUO_PREBUILT_DIR is not a valid prebuilt bundle"
+    [ -x "${ZENBOOK_DUO_PREBUILT_DIR}/libexec/zenbook-duo/zenbook-duo-daemon" ] || fail "ZENBOOK_DUO_PREBUILT_DIR is missing the runtime"
+  else
+    prebuilt_tmp="$(mktemp -d -t zenbook-duo-prebuilt.XXXXXX)"
+    download_prebuilt_bundle "${prebuilt_tmp}"
+    export ZENBOOK_DUO_PREBUILT_DIR="${prebuilt_tmp}/zenbook-duo-linux"
+  fi
+  echo "Using prebuilt binaries from ${ZENBOOK_DUO_PREBUILT_DIR}"
+else
+  unset ZENBOOK_DUO_PREBUILT_DIR
+fi
 
 case "${desktop}" in
   gnome)

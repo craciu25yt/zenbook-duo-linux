@@ -29,16 +29,18 @@ Linux support for the ASUS Zenbook Duo's detachable keyboard, dual screens, brig
 
 ## Install
 
-Requires `systemd`, internet access, sudo, and a Rust toolchain (`cargo`) because the installer builds from source. Run inside your desktop session:
+Requires `systemd`, internet access, sudo, and `git` (or `curl` and `tar`). Run inside your desktop session:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/craciu25yt/zenbook-duo-linux/main/install.sh | bash
 ```
 
-The installer asks for default keyboard backlight, screen scale (any value from 0.5 to 4.0, default 1.75), and USB media keys. After the first install, log out and back in once. Re-running it updates in place; pressing Enter keeps saved settings.
+The installer prompts whether to use **prebuilt release binaries** (default; no Rust/Node/build tools needed) or **build from source**. Then it asks for default keyboard backlight, screen scale (any value from 0.5 to 4.0, default 1.75), and USB media keys. After the first install, log out and back in once. Re-running updates in place; pressing Enter keeps saved settings.
 
 Options: append to `bash -s --`:
 
+- `--prebuilt` — install the latest GitHub Release bundle (skips build tools).
+- `--source` — build the runtime and Control app from source.
 - `--skip-ui` — skip the Control app.
 - `--no-usb-media-remap` — disable USB media keys by default.
 
@@ -62,7 +64,7 @@ Otherwise clone the repo, run `./setup-gnome.sh`, `./setup-kde.sh`, `./setup-nir
 GitHub Actions runs tests on every push/PR and publishes release builds from the **Build** workflow:
 
 - **Control Panel packages (`.deb`, `.rpm`):** UI only — install the runtime first with the installer above, then install the package.
-- **Linux bundle tarball:** runtime binaries, Control app, OSD resources and desktop assets for manual installation or packaging.
+- **Linux bundle tarball:** runtime binaries, Control app, OSD resources and desktop assets. The installer's prebuilt option downloads this automatically; it can also be unpacked manually or used for packaging.
 
 Download tagged builds from [Releases](https://github.com/craciu25yt/zenbook-duo-linux/releases).
 

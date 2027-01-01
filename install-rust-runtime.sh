@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_PATH="${BASH_SOURCE[0]:-${0}}"
 SCRIPT_DIR="$(cd "$(dirname "${SCRIPT_PATH}")" && pwd)"
+ROOT_DIR="${SCRIPT_DIR}"
 TAURI_DIR="${SCRIPT_DIR}/ui-tauri-react/src-tauri"
 RUNTIME_INSTALL_DIR="/usr/local/libexec/zenbook-duo"
 SYSTEM_SERVICE_NAME="zenbook-duo-rust-daemon.service"
@@ -181,44 +182,56 @@ need_cmd() {
   }
 }
 
-need_cmd cargo
 need_cmd systemctl
 ensure_system_manager_available
 ensure_user_manager_available
 
-if [ ! -f "${TAURI_DIR}/Cargo.toml" ]; then
-  echo "ERROR: Could not find Tauri crate at ${TAURI_DIR}" >&2
-  exit 1
+PREBUILT_DIR="${ZENBOOK_DUO_PREBUILT_DIR:-}"
+if [ -n "${PREBUILT_DIR}" ]; then
+  RUNTIME_SRC_DIR="${PREBUILT_DIR}/libexec/zenbook-duo"
+  OSD_SRC="${RUNTIME_SRC_DIR}/zenbook-duo-osd.qml"
+  LOGIN_LAYOUT_SRC="${RUNTIME_SRC_DIR}/zenbook-duo-login-layout"
+  for binary in \
+    zenbook-duo-daemon \
+    zenbook-duo-session-agent \
+    zenbook-duo-lifecycle \
+    zenbook-duo-usb-remap-helper; do
+    [ -x "${RUNTIME_SRC_DIR}/${binary}" ] || die "Prebuilt runtime is missing ${binary}"
+  done
+  [ -f "${OSD_SRC}" ] || die "Prebuilt runtime is missing zenbook-duo-osd.qml"
+  [ -f "${LOGIN_LAYOUT_SRC}" ] || die "Prebuilt runtime is missing zenbook-duo-login-layout"
+  echo "Installing prebuilt Rust runtime binaries from ${RUNTIME_SRC_DIR}..."
+else
+  need_cmd cargo
+  if [ ! -f "${TAURI_DIR}/Cargo.toml" ]; then
+    echo "ERROR: Could not find Tauri crate at ${TAURI_DIR}" >&2
+    exit 1
+  fi
+
+  echo "Building Rust runtime binaries..."
+  cargo build --release \
+    --manifest-path "${TAURI_DIR}/Cargo.toml" \
+    --bin zenbook-duo-daemon \
+    --bin zenbook-duo-session-agent \
+    --bin zenbook-duo-lifecycle \
+    --bin zenbook-duo-usb-remap-helper
+
+  RUNTIME_SRC_DIR="${TAURI_DIR}/target/release"
+  OSD_SRC="${TAURI_DIR}/resources/zenbook-duo-osd.qml"
+  LOGIN_LAYOUT_SRC="${ROOT_DIR}/zenbook-duo-login-layout.sh"
+  echo "Installing Rust runtime binaries..."
 fi
 
-echo "Building Rust runtime binaries..."
-cargo build --release \
-  --manifest-path "${TAURI_DIR}/Cargo.toml" \
-  --bin zenbook-duo-daemon \
-  --bin zenbook-duo-session-agent \
-  --bin zenbook-duo-lifecycle \
-  --bin zenbook-duo-usb-remap-helper
-
-echo "Installing Rust runtime binaries..."
 sudo mkdir -p "${RUNTIME_INSTALL_DIR}"
-sudo install -m 0755 \
-  "${TAURI_DIR}/target/release/zenbook-duo-daemon" \
-  "${RUNTIME_INSTALL_DIR}/zenbook-duo-daemon"
-sudo install -m 0755 \
-  "${TAURI_DIR}/target/release/zenbook-duo-session-agent" \
-  "${RUNTIME_INSTALL_DIR}/zenbook-duo-session-agent"
-sudo install -m 0755 \
-  "${TAURI_DIR}/target/release/zenbook-duo-lifecycle" \
-  "${RUNTIME_INSTALL_DIR}/zenbook-duo-lifecycle"
-sudo install -m 0755 \
-  "${TAURI_DIR}/target/release/zenbook-duo-usb-remap-helper" \
-  "${RUNTIME_INSTALL_DIR}/zenbook-duo-usb-remap-helper"
-sudo install -m 0644 \
-  "${TAURI_DIR}/resources/zenbook-duo-osd.qml" \
-  "${RUNTIME_INSTALL_DIR}/zenbook-duo-osd.qml"
-sudo install -m 0755 \
-  "${ROOT_DIR}/zenbook-duo-login-layout.sh" \
-  "${RUNTIME_INSTALL_DIR}/zenbook-duo-login-layout"
+for binary in \
+  zenbook-duo-daemon \
+  zenbook-duo-session-agent \
+  zenbook-duo-lifecycle \
+  zenbook-duo-usb-remap-helper; do
+  sudo install -m 0755 "${RUNTIME_SRC_DIR}/${binary}" "${RUNTIME_INSTALL_DIR}/${binary}"
+done
+sudo install -m 0644 "${OSD_SRC}" "${RUNTIME_INSTALL_DIR}/zenbook-duo-osd.qml"
+sudo install -m 0755 "${LOGIN_LAYOUT_SRC}" "${RUNTIME_INSTALL_DIR}/zenbook-duo-login-layout"
 
 echo "Installed Rust runtime versions:"
 for binary in \
@@ -226,7 +239,12 @@ for binary in \
   zenbook-duo-session-agent \
   zenbook-duo-lifecycle \
   zenbook-duo-usb-remap-helper; do
-  "${RUNTIME_INSTALL_DIR}/${binary}" --version || true
+  if [ -n "${PREBUILT_DIR}" ]; then
+    "${RUNTIME_INSTALL_DIR}/${binary}" --version \
+      || die "Prebuilt ${binary} cannot run on this system (check glibc compatibility); rerun the installer with --source to build locally."
+  else
+    "${RUNTIME_INSTALL_DIR}/${binary}" --version || true
+  fi
 done
 
 echo "Installing Rust runtime services..."

@@ -160,6 +160,24 @@ root_install_prereqs_pacman() {
     || echo "WARN: Could not install libayatana-appindicator. Tray integration may not build on some desktops." >&2
 }
 
+root_install_runtime_prereqs_dnf() {
+  echo "Installing runtime prerequisites (dnf)..."
+  dnf install -y webkit2gtk4.1 librsvg2 libayatana-appindicator-gtk3 \
+    || dnf install -y webkit2gtk4.1 librsvg2 libappindicator-gtk3
+}
+
+root_install_runtime_prereqs_apt() {
+  echo "Installing runtime prerequisites (apt)..."
+  apt update
+  apt install -y libwebkit2gtk-4.1-0 librsvg2-2 libayatana-appindicator3-1 \
+    || apt install -y libwebkit2gtk-4.1-0 librsvg2-2 libappindicator3-1
+}
+
+root_install_runtime_prereqs_pacman() {
+  echo "Installing runtime prerequisites (pacman)..."
+  pacman -S --needed --noconfirm webkit2gtk-4.1 librsvg libayatana-appindicator
+}
+
 root_install_package_dnf() {
   local pkg="${1:-}"
   local built_vr="${2:-}"
@@ -218,6 +236,22 @@ dispatch_root_helper() {
           ;;
         *)
           die "Unsupported package manager for --root-install-prereqs: ${1:-<empty>}"
+          ;;
+      esac
+      ;;
+    --root-install-runtime-prereqs)
+      case "${1:-}" in
+        dnf)
+          root_install_runtime_prereqs_dnf
+          ;;
+        apt)
+          root_install_runtime_prereqs_apt
+          ;;
+        pacman)
+          root_install_runtime_prereqs_pacman
+          ;;
+        *)
+          die "Unsupported package manager for --root-install-runtime-prereqs: ${1:-<empty>}"
           ;;
       esac
       ;;
@@ -312,6 +346,16 @@ fi
 SUDO_KEEPALIVE_PID=""
 PRIVILEGE_MODE=""
 
+cleanup() {
+  if [ -n "${SUDO_KEEPALIVE_PID}" ]; then
+    kill "${SUDO_KEEPALIVE_PID}" >/dev/null 2>&1 || true
+  fi
+  if [ "$KEEP_DIR" = false ] && [[ "$TARGET_DIR" == /tmp/* || "$TARGET_DIR" == /var/tmp/* || "$TARGET_DIR" == /private/tmp/* ]]; then
+    rm -rf "$TARGET_DIR"
+  fi
+}
+trap cleanup EXIT
+
 has_graphical_session() {
   [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${XDG_SESSION_TYPE:-}" ]
 }
@@ -379,6 +423,14 @@ install_prereqs() {
   fi
 }
 
+install_runtime_prereqs() {
+  if [ "$PKG_MGR" = "dnf" ] || [ "$PKG_MGR" = "apt" ] || [ "$PKG_MGR" = "pacman" ]; then
+    run_root_helper --root-install-runtime-prereqs "$PKG_MGR"
+  else
+    echo "WARN: Could not detect dnf/apt/pacman; skipping runtime dependency installation." >&2
+  fi
+}
+
 ensure_rust() {
   if command -v cargo >/dev/null 2>&1; then
     return 0
@@ -388,6 +440,33 @@ ensure_rust() {
   curl https://sh.rustup.rs -sSf | sh -s -- -y
   # shellcheck disable=SC1091
   source "$HOME/.cargo/env"
+}
+
+install_prebuilt_ui() {
+  local prebuilt_dir="${ZENBOOK_DUO_PREBUILT_DIR:-}"
+  [ -n "${prebuilt_dir}" ] || die "ZENBOOK_DUO_PREBUILT_DIR is not set"
+  local built_binary="${prebuilt_dir}/bin/zenbook-duo-control"
+  local desktop_src="${prebuilt_dir}/share/applications/zenbook-duo-control.desktop"
+  local icon_src="${prebuilt_dir}/share/icons/hicolor/128x128/apps/zenbook-duo-control.png"
+  [ -f "${built_binary}" ] || die "No prebuilt UI binary found at ${built_binary}"
+  [ -f "${desktop_src}" ] || die "Prebuilt desktop entry missing at ${desktop_src}"
+  [ -f "${icon_src}" ] || die "Prebuilt icon missing at ${icon_src}"
+
+  echo "Installing prebuilt Control app from ${prebuilt_dir}..."
+  local was_running=false
+  if pgrep -x zenbook-duo-control >/dev/null 2>&1; then
+    was_running=true
+    stop_running_app || true
+  fi
+
+  run_root_helper --root-install-direct "${built_binary}" "${desktop_src}" "${icon_src}"
+
+  if [ "${was_running}" = true ]; then
+    start_app_background || true
+  fi
+
+  rm -f "$HOME/.local/share/applications/zenbook-duo-control.desktop" 2>/dev/null || true
+  update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 }
 
 install_ui_direct() {
@@ -419,6 +498,16 @@ install_ui_direct() {
 }
 
 prepare_privilege_helper
+if [ -n "${ZENBOOK_DUO_PREBUILT_DIR:-}" ]; then
+  install_runtime_prereqs
+  echo "Prerequisites step complete."
+  install_prebuilt_ui
+  echo ""
+  echo "Installed. You can launch 'Zenbook Duo Control' from your app menu,"
+  echo "or run: zenbook-duo-control"
+  exit 0
+fi
+
 install_prereqs
 
 echo "Prerequisites step complete."
@@ -448,16 +537,6 @@ else
     die "--dir points to a non-empty directory without a git repo: $TARGET_DIR"
   fi
 fi
-
-cleanup() {
-  if [ -n "${SUDO_KEEPALIVE_PID}" ]; then
-    kill "${SUDO_KEEPALIVE_PID}" >/dev/null 2>&1 || true
-  fi
-  if [ "$KEEP_DIR" = false ] && [[ "$TARGET_DIR" == /tmp/* || "$TARGET_DIR" == /var/tmp/* || "$TARGET_DIR" == /private/tmp/* ]]; then
-    rm -rf "$TARGET_DIR"
-  fi
-}
-trap cleanup EXIT
 
 if [ "$TARGET_DIR" = "$SCRIPT_DIR" ] && [ "$FORCE_CLONE" = false ]; then
   :
